@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ms"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Livescore Lawn Bowls</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#17603a">
+<style>
+body{font:16px system-ui,sans-serif;max-width:640px;margin:auto;padding:12px;background:#eef4ee;color:#12301f}
+input,select,button{font:inherit;padding:8px;margin:3px 0;width:100%;box-sizing:border-box}
+button{background:#17603a;color:#fff;border:0;border-radius:6px}
+.m{background:#fff;border-radius:8px;padding:10px;margin:8px 0}
+.r{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+small{color:#456}table{width:100%;background:#fff;text-align:center}td:first-child{text-align:left}
+</style></head><body>
+<h1>Livescore Lawn Bowls</h1>
+<p id="msg" role="status"></p>
+<div id="list"></div>
+<div id="stand"></div>
+<details><summary>Pencatat skor</summary>
+<div id="login">
+<input id="email" type="email" placeholder="E-mel">
+<input id="pass" type="password" placeholder="Kata laluan">
+<button id="in">Log masuk</button>
+</div>
+<div id="panel" hidden>
+<h3>Tambah perlawanan</h3>
+<input id="home" placeholder="Pasukan Home"><input id="away" placeholder="Pasukan Away">
+<input id="grp" placeholder="Kumpulan (cth: A)">
+<input id="rink" type="number" placeholder="Rink">
+<select id="ev"><option>Single</option><option>Pairs</option><option>Triples</option><option>Fours</option></select>
+<select id="sys"><option value="classic">Classic</option><option value="setplay">Set Play</option></select>
+<button id="add">Tambah</button>
+<h3>Masukkan skor</h3>
+<select id="match"></select>
+<select id="set"><option value="0">Classic</option><option value="1">Set 1</option><option value="2">Set 2</option><option value="3">Tie-break</option></select>
+<input id="end" type="number" min="1" placeholder="No. end">
+<input id="hs" type="number" min="0" max="9" placeholder="Shot Home">
+<input id="as" type="number" min="0" max="9" placeholder="Shot Away">
+<button id="save">Simpan end</button>
+<button id="done">Tamatkan perlawanan</button>
+<button id="out">Log keluar</button>
+</div></details>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://jkneerxjvoauhfgqxtzd.supabase.co','sb_publishable_Dg9Qq_00XAkTw4SG65wTtg_aRw8Be_I');
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let M=[];
+function score(m){
+ const s={};
+ m.ends.forEach(e=>{s[e.set_no]??=[0,0];s[e.set_no][0]+=e.home_shots;s[e.set_no][1]+=e.away_shots});
+ const shots=Object.values(s).reduce((t,x)=>[t[0]+x[0],t[1]+x[1]],[0,0]);
+ if(m.system==='classic')return{p:shots,shots,d:''};
+ const p=[0,0],last=Math.max(0,...Object.keys(s).map(Number));
+ [1,2].forEach(n=>{const x=s[n];if(x&&(n<last||m.status==='finished')){if(x[0]>x[1])p[0]++;else if(x[1]>x[0])p[1]++;else{p[0]+=.5;p[1]+=.5}}});
+ const t=s[3];if(t&&m.status==='finished'&&t[0]!==t[1])p[t[0]>t[1]?0:1]++;
+ return{p,shots,d:Object.entries(s).map(([n,x])=>(n==3?'TB':'Set '+n)+': '+x.join('–')).join(', ')};
+}
+async function load(){
+ const{data,error}=await db.from('matches').select('*, ends(*)').order('id');
+ if(error)return say('Gagal baca data: '+error.message);
+ M=data;const g={};
+ $('list').innerHTML=M.map(m=>{const r=score(m);
+  return `<div class="m"><small>${esc(m.event)} · Rink ${esc(m.rink??'-')} · ${{scheduled:'Belum mula',live:'🔴 LIVE',finished:'Tamat'}[m.status]}</small><div class="r"><span>${esc(m.home)}</span><span>${r.p[0]} – ${r.p[1]}</span><span>${esc(m.away)}</span></div><small>${r.d}</small></div>`}).join('')||'Belum ada perlawanan.';
+ M.filter(m=>m.status==='finished'&&m.group_name).forEach(m=>{
+  const r=score(m),k=m.event+' · Kumpulan '+m.group_name;g[k]??={};
+  [m.home,m.away].forEach((n,i)=>{const t=g[k][n]??={p:0,w:0,pt:0,d:0},a=r.p[i],b=r.p[1-i];
+   t.p++;if(a>b){t.w++;t.pt+=2}else if(a===b)t.pt++;t.d+=r.shots[i]-r.shots[1-i]});
+ });
+ $('stand').innerHTML=Object.entries(g).map(([k,t])=>`<h3>${esc(k)}</h3><table><tr><th>Pasukan</th><th>Main</th><th>Menang</th><th>Beza shot</th><th>Mata</th></tr>${Object.entries(t).sort((a,b)=>b[1].pt-a[1].pt||b[1].d-a[1].d).map(([n,x])=>`<tr><td>${esc(n)}</td><td>${x.p}</td><td>${x.w}</td><td>${x.d}</td><td>${x.pt}</td></tr>`).join('')}</table>`).join('');
+ const v=$('match').value;
+ $('match').innerHTML=M.map(m=>`<option value="${m.id}">#${m.id} ${esc(m.home)} lwn ${esc(m.away)}</option>`).join('');
+ if(v)$('match').value=v;
+}
+async function run(q,ok){const{error}=await q;say(error?'Ralat: '+error.message:ok);if(!error)load();return!error}
+async function auth(){
+ const{data:{session}}=await db.auth.getSession();
+ $('panel').hidden=!session;$('login').hidden=!!session;
+}
+$('in').onclick=async()=>{const{error}=await db.auth.signInWithPassword({email:$('email').value,password:$('pass').value});say(error?'Log masuk gagal: '+error.message:'Berjaya log masuk.');auth()};
+$('out').onclick=async()=>{await db.auth.signOut();auth()};
+$('add').onclick=()=>{
+ if(!$('home').value.trim()||!$('away').value.trim())return say('Isi nama kedua-dua pasukan.');
+ run(db.from('matches').insert({home:$('home').value.trim(),away:$('away').value.trim(),group_name:$('grp').value.trim().toUpperCase()||null,rink:$('rink').value||null,event:$('ev').value,system:$('sys').value}),'Perlawanan ditambah.');
+};
+$('save').onclick=async()=>{
+ const m=M.find(x=>x.id==$('match').value),set=+$('set').value,end=+$('end').value;
+ if(!m||!end||$('hs').value===''||$('as').value==='')return say('Lengkapkan perlawanan, end dan shot.');
+ if((m.system==='classic')!==(set===0))return say('Pilihan set tidak sepadan dengan sistem perlawanan.');
+ if(await run(db.from('ends').upsert({match_id:m.id,set_no:set,end_no:end,home_shots:+$('hs').value,away_shots:+$('as').value}),'End '+end+' disimpan.')){
+  await run(db.from('matches').update({status:'live'}).eq('id',m.id),'End '+end+' disimpan.');
+  $('end').value=end+1;$('hs').value=$('as').value='';
+ }
+};
+$('done').onclick=()=>{if($('match').value)run(db.from('matches').update({status:'finished'}).eq('id',$('match').value),'Perlawanan tamat.')};
+let timer;
+const later=()=>{clearTimeout(timer);timer=setTimeout(load,300)};
+db.channel('live').on('postgres_changes',{event:'*',schema:'public'},later).subscribe();
+load();auth();
+</script></body></html>
