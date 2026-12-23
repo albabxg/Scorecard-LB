@@ -4,12 +4,33 @@
 <title>Livescore Lawn Bowls</title>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#17603a">
 <style>
-body{font:16px system-ui,sans-serif;max-width:640px;margin:auto;padding:12px;background:#eef4ee;color:#12301f}
-input,select,button{font:inherit;padding:8px;margin:3px 0;width:100%;box-sizing:border-box}
-button{background:#17603a;color:#fff;border:0;border-radius:6px}
-.m{background:#fff;border-radius:8px;padding:10px;margin:8px 0}
-.r{display:flex;justify-content:space-between;gap:8px;font-weight:700}
-small{color:#456}table{width:100%;background:#fff;text-align:center}td:first-child{text-align:left}
+body{font:16px system-ui,sans-serif;max-width:640px;margin:auto;padding:0 12px 24px;background:#0f3d26;color:#10261a}
+h1{color:#fff;text-align:center;text-transform:uppercase;letter-spacing:2px;font-size:22px;border-bottom:3px solid #f2c230;padding:16px 0 10px}
+h3,#msg{color:#fff}
+input,select,button{font:inherit;padding:10px;margin:3px 0;width:100%;box-sizing:border-box;border:1px solid #9ab;border-radius:8px}
+button{background:#f2c230;border:0;font-weight:700}
+.m{background:#fff;border-radius:14px;overflow:hidden;margin:12px 0;box-shadow:0 4px 12px #0006}
+.hd{background:#17603a;color:#fff;padding:6px 12px;font-size:13px;display:flex;justify-content:space-between}
+.live{background:#d92d20;border-radius:20px;padding:0 8px;font-weight:700}
+.r{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:12px;text-align:center;font-weight:700}
+.sc{font-size:36px;background:#0f3d26;color:#f2c230;border-radius:8px;padding:0 14px;white-space:nowrap}
+summary{cursor:pointer;padding:8px 12px;font-weight:700}
+.m small{display:block;text-align:center;padding-bottom:6px}
+table{width:100%;border-collapse:collapse;background:#fff;text-align:center;font-variant-numeric:tabular-nums}
+td,th{border:1px solid #c9d8ce;padding:5px}
+th{background:#e3efe6;font-size:13px}.en{background:#f2c230;font-weight:700}
+body>details{background:#fff;border-radius:14px;padding:4px 12px;margin-top:16px}body>details h3{color:#17603a}
+
+body{background:#111214;color:#eee}
+h1{border-color:#888}
+.m,table,body>details{background:#1b1d20;color:#eee}body>details h3{color:#fff}
+input,select{background:#24262a;color:#fff;border-color:#555}
+.hd{background:#000}.sc{background:#000;color:#fff}
+td,th{border-color:#3a3d42}th{background:#2b2f36}.en{background:#2b2f36;color:#fff}
+.H{background:#1d4ed8}.A{background:#dc2626}
+.pl{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:8px}
+.pl div{border-bottom:1px solid #3a3d42;padding:4px}.pl div:nth-child(even){text-align:right}
+.fs{font-size:24px;font-weight:700}.sg{font:italic 20px cursive;border-bottom:1px dashed #777;text-align:center!important;min-height:28px}
 </style></head><body>
 <h1>Livescore Lawn Bowls</h1>
 <p id="msg" role="status"></p>
@@ -31,11 +52,13 @@ small{color:#456}table{width:100%;background:#fff;text-align:center}td:first-chi
 <button id="add">Tambah</button>
 <h3>Masukkan skor</h3>
 <select id="match"></select>
+<details><summary>Nama pemain dan pengesahan</summary><input id="h_lead" placeholder="Home: Lead"><input id="h_2nd" placeholder="Home: 2nd"><input id="h_3rd" placeholder="Home: 3rd"><input id="h_skip" placeholder="Home: Skip"><input id="h_sign" placeholder="Home: Pengesahan skip (taip nama)"><input id="a_lead" placeholder="Away: Lead"><input id="a_2nd" placeholder="Away: 2nd"><input id="a_3rd" placeholder="Away: 3rd"><input id="a_skip" placeholder="Away: Skip"><input id="a_sign" placeholder="Away: Pengesahan skip (taip nama)"><button id="pls">Simpan nama</button></details>
 <select id="set"><option value="0">Classic</option><option value="1">Set 1</option><option value="2">Set 2</option><option value="3">Tie-break</option></select>
 <input id="end" type="number" min="1" placeholder="No. end">
 <input id="hs" type="number" min="0" max="9" placeholder="Shot Home">
 <input id="as" type="number" min="0" max="9" placeholder="Shot Away">
 <button id="save">Simpan end</button>
+<button id="del">Padam end ini</button>
 <button id="done">Tamatkan perlawanan</button>
 <button id="out">Log keluar</button>
 </div></details>
@@ -55,12 +78,31 @@ function score(m){
  const t=s[3];if(t&&m.status==='finished'&&t[0]!==t[1])p[t[0]>t[1]?0:1]++;
  return{p,shots,d:Object.entries(s).map(([n,x])=>(n==3?'TB':'Set '+n)+': '+x.join('–')).join(', ')};
 }
+const POS=['lead','2nd','3rd','skip'];
+const BY={Single:['skip'],Pairs:['lead','skip'],Triples:['lead','2nd','skip'],Fours:POS};
+const lbl=(ev,p)=>ev==='Single'?'PEMAIN':p.toUpperCase();
+function card(m){
+ const i=m.info||{},sets=m.system==='classic'?[0]:[...new Set([1,2,...m.ends.map(e=>e.set_no)])].sort();
+ const pl=(BY[m.event]||POS).map(p=>`<div>${lbl(m.event,p)}: ${esc(i['h_'+p]||'-')}</div><div>${esc(i['a_'+p]||'-')}  :${lbl(m.event,p)}</div>`).join('');
+ const tables=sets.map(n=>{
+  const es=m.ends.filter(e=>e.set_no===n),max=Math.max(n===0?15:0,...es.map(e=>e.end_no));
+  let x=0,y=0,rows='';
+  for(let k=1;k<=max;k++){const e=es.find(v=>v.end_no===k);if(e){x+=e.home_shots;y+=e.away_shots}
+   rows+=`<tr><td>${e?e.home_shots:''}</td><td><b>${e?x:''}</b></td><td class="en">${k}</td><td>${e?e.away_shots:''}</td><td><b>${e?y:''}</b></td></tr>`}
+  return `<table>${n?`<tr><th colspan="5">${n===3?'Tie-break':'Set '+n}</th></tr>`:''}<tr><th class="H" colspan="2">HOME</th><th>VS</th><th class="A" colspan="2">AWAY</th></tr><tr><th>Shot</th><th>Total</th><th>Ends</th><th>Shot</th><th>Total</th></tr>${rows}<tr class="fs"><td colspan="2">${x}</td><td><small>SCORE</small></td><td colspan="2">${y}</td></tr></table>`}).join('');
+ const F=m.ends.reduce((t,e)=>t+e.home_shots,0),Ag=m.ends.reduce((t,e)=>t+e.away_shots,0);
+ const W=m.ends.filter(e=>e.home_shots>e.away_shots).length,L=m.ends.filter(e=>e.away_shots>e.home_shots).length;
+ const sm=(n,c,w,l,f,g)=>`<tr><th class="${c}">${n}</th><td>${w}</td><td>${l}</td><td>${f}</td><td>${g}</td><td><b>${f>g?'+':''}${f-g}</b></td></tr>`;
+ return `<div class="pl">${pl}</div>${tables}<br><table><tr><th>Pasukan</th><th>Ends won</th><th>Ends lost</th><th>F</th><th>A</th><th>M</th></tr>${sm('HOME','H',W,L,F,Ag)}${sm('AWAY','A',L,W,Ag,F)}</table><div class="pl"><div class="sg">${esc(i.h_sign)}</div><div class="sg">${esc(i.a_sign)}</div><div>Sahkan skip (Home)</div><div>Sahkan skip (Away)</div></div>`;
+}
 async function load(){
  const{data,error}=await db.from('matches').select('*, ends(*)').order('id');
  if(error)return say('Gagal baca data: '+error.message);
  M=data;const g={};
- $('list').innerHTML=M.map(m=>{const r=score(m);
-  return `<div class="m"><small>${esc(m.event)} · Rink ${esc(m.rink??'-')} · ${{scheduled:'Belum mula',live:'🔴 LIVE',finished:'Tamat'}[m.status]}</small><div class="r"><span>${esc(m.home)}</span><span>${r.p[0]} – ${r.p[1]}</span><span>${esc(m.away)}</span></div><small>${r.d}</small></div>`}).join('')||'Belum ada perlawanan.';
+ const open=[...document.querySelectorAll('#list details[open]')].map(d=>d.dataset.id);
+ const rank={live:0,scheduled:1,finished:2};
+ $('list').innerHTML=[...M].sort((x,y)=>rank[x.status]-rank[y.status]).map(m=>{const r=score(m);
+  return `<div class="m"><div class="hd"><span>${esc(m.event)} · Rink ${esc(m.rink??'-')}${m.group_name?' · Kumpulan '+esc(m.group_name):''}</span>${m.status==='live'?'<span class="live">LIVE</span>':`<span>${m.status==='finished'?'Tamat':'Belum mula'}</span>`}</div><div class="r"><span>${esc(m.home)}</span><span class="sc">${r.p[0]} – ${r.p[1]}</span><span>${esc(m.away)}</span></div><small>${r.d}</small><details data-id="${m.id}" ${open.includes(String(m.id))?'open':''}><summary>Kad skor</summary>${card(m)}</details></div>`}).join('')||'<p style="color:#fff">Belum ada perlawanan.</p>';
  M.filter(m=>m.status==='finished'&&m.group_name).forEach(m=>{
   const r=score(m),k=m.event+' · Kumpulan '+m.group_name;g[k]??={};
   [m.home,m.away].forEach((n,i)=>{const t=g[k][n]??={p:0,w:0,pt:0,d:0},a=r.p[i],b=r.p[1-i];
@@ -70,6 +112,7 @@ async function load(){
  const v=$('match').value;
  $('match').innerHTML=M.map(m=>`<option value="${m.id}">#${m.id} ${esc(m.home)} lwn ${esc(m.away)}</option>`).join('');
  if(v)$('match').value=v;
+ if($('match').value!==v)fill();
 }
 async function run(q,ok){const{error}=await q;say(error?'Ralat: '+error.message:ok);if(!error)load();return!error}
 async function auth(){
@@ -92,6 +135,15 @@ $('save').onclick=async()=>{
  }
 };
 $('done').onclick=()=>{if($('match').value)run(db.from('matches').update({status:'finished'}).eq('id',$('match').value),'Perlawanan tamat.')};
+$('del').onclick=()=>{const id=$('match').value,end=+$('end').value,set=+$('set').value;
+ if(!id||!end)return say('Pilih perlawanan dan isi no. end.');
+ if(confirm('Padam end '+end+'?'))run(db.from('ends').delete().match({match_id:id,set_no:set,end_no:end}),'End '+end+' dipadam.')};
+const F=['h','a'].flatMap(s=>[...POS,'sign'].map(p=>s+'_'+p));
+function fill(){const m=M.find(x=>x.id==$('match').value),i=m?.info||{},ev=m?.event,use=BY[ev]||POS;
+ F.forEach(f=>{const p=f.slice(2),el=$(f);el.value=i[f]||'';el.style.display=p==='sign'||use.includes(p)?'':'none';
+  if(p!=='sign')el.placeholder=(f[0]==='h'?'Home: ':'Away: ')+lbl(ev,p)})}
+$('match').onchange=fill;
+$('pls').onclick=()=>{if($('match').value)run(db.from('matches').update({info:Object.fromEntries(F.map(f=>[f,$(f).value.trim()]))}).eq('id',$('match').value),'Nama disimpan.')};
 let timer;
 const later=()=>{clearTimeout(timer);timer=setTimeout(load,300)};
 db.channel('live').on('postgres_changes',{event:'*',schema:'public'},later).subscribe();
